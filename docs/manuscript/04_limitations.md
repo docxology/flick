@@ -1,10 +1,9 @@
 # Limitations
 
-The program stops paging after an error escapes the page-processing loop,
-leaving the files already written. Its reported failed/skipped count can
-include two increments for a photo when the size lookup fails, so that
-counter is not a count of distinct failed photo IDs. A later run starts at
-page one and may overwrite files with matching names.
+A page-processing error ends the run with a nonzero exit status and
+leaves completed downloads in place. The failed/skipped counter counts
+each unsuccessful listing entry once. A later run starts at page one.
+Only a completed image transfer replaces a file with the same name.
 
 The archive captures selected fields from a public API response. It omits
 other material such as album organization and photo comments. Listing
