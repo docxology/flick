@@ -2,6 +2,7 @@ import flickrapi
 import os
 import json
 import requests
+import tempfile
 import time
 import re
 from pathlib import Path
@@ -111,17 +112,24 @@ def extract_nsid_from_html(url):
 
 def download_photo(url, filepath):
     """Downloads a photo from a URL to a specified filepath."""
+    temporary = None
     try:
-        response = requests.get(url, stream=True)
-        response.raise_for_status()  # Raise an exception for bad status codes
-        with open(filepath, 'wb') as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                f.write(chunk)
+        with requests.get(url, stream=True) as response:
+            response.raise_for_status()
+            with tempfile.NamedTemporaryFile(dir=filepath.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                for chunk in response.iter_content(chunk_size=8192):
+                    stream.write(chunk)
+        temporary.replace(filepath)
         print(f"Downloaded: {filepath.name}")
         return True
-    except requests.exceptions.RequestException as e:
+    except (requests.exceptions.RequestException, OSError) as e:
         print(f"Error downloading {url}: {e}")
         return False
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
 
 def save_metadata(photo_info, filepath):
     """Saves photo metadata as a JSON file."""
@@ -140,7 +148,7 @@ def main():
     if not API_KEY or not API_SECRET:
         print("ERROR: FLICKR_API_KEY or FLICKR_API_SECRET not found.")
         print("       Ensure they are set in your .env file or environment variables.")
-        return
+        return 1
 
     # Authenticate
     # Using non-OAuth for public data access, adjust if private data is needed
@@ -149,7 +157,7 @@ def main():
         print("Flickr API authentication successful (public access).")
     except Exception as e:
         print(f"Error authenticating with Flickr API: {e}")
-        return
+        return 1
 
     # Get the user ID using multiple methods
     user_id = None
@@ -187,7 +195,7 @@ def main():
     if not user_id:
         print("ERROR: Could not find a valid Flickr user ID by any method.")
         print("Please check the username or URL and try again.")
-        return
+        return 1
 
     # Create output directory
     user_output_dir = OUTPUT_DIR / TARGET_USERNAME
@@ -267,11 +275,9 @@ def main():
                 except flickrapi.exceptions.FlickrError as e:
                     print(f"Error getting sizes for photo {photo_id}: {e}")
                     metadata['download_error'] = f"Could not get sizes: {e}"
-                    photos_failed += 1
                 except Exception as e:
                      print(f"Unexpected error getting sizes for photo {photo_id}: {e}")
                      metadata['download_error'] = f"Unexpected error getting sizes: {e}"
-                     photos_failed += 1
 
 
                 # Save metadata regardless of download success
@@ -309,11 +315,14 @@ def main():
             print(f"Unexpected error fetching photos page {page}: {e}")
             break
 
-    print("--- Scraping Complete ---")
+    incomplete = page <= total_pages
+    print("--- Scraping Incomplete ---" if incomplete else "--- Scraping Complete ---")
     print(f"Total photos processed: {photos_processed}")
     print(f"Photos downloaded successfully: {photos_downloaded}")
     print(f"Photos failed/skipped: {photos_failed}")
     print(f"Data saved in: {user_output_dir.resolve()}")
 
+    return int(incomplete or photos_failed > 0)
+
 if __name__ == "__main__":
-    main() 
+    raise SystemExit(main())
