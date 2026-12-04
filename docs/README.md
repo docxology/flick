@@ -57,11 +57,12 @@ A failed size lookup or download can leave a sidecar with `download_error`
 and no usable image. Tags are split on whitespace, and absent coordinates and
 accuracy are stored as JSON `null`.
 
-Check the console for page-fetch, download, and metadata-write errors. A failed
-page fetch stops the loop and leaves files from earlier pages in place. A size
-lookup failure can increment the failed/skipped counter twice, and a sidecar
-write error is logged separately from the download counters. Reruns fetch
-pages again and can overwrite files with matching names.
+A failed page fetch ends the run with an incomplete summary and a nonzero
+exit status. Failed or skipped image downloads are counted once per entry
+and also result in a nonzero status. Sidecar write errors are reported
+separately in the console. Reruns start at page one. A completed download
+replaces its matching image, while an interrupted stream preserves the
+previous image and leaves no partial file under the final name.
 
 Open an image and inspect its matching sidecar. For example, substitute a real
 sidecar path in this command and confirm that the `id` and `flickr_url`
