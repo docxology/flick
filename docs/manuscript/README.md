@@ -4,7 +4,7 @@ This directory contains the canonical source for *Flick: Archiving a Public
 Flickr Photostream*, a software methods manuscript. The renderer assembles
 the numbered Markdown files in order, reads `config.yaml` and `preamble.md`,
 and uses `references.bib` for citations. The workflow figure is a checked-in
-PNG with its Graphviz source under [assets](assets/).
+PNG with its Graphviz source under [assets](assets/README.md).
 
 To regenerate the figure after editing its source, run Graphviz from this
 directory.
