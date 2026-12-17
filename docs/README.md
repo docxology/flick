@@ -5,6 +5,7 @@ photostream. It saves image files alongside selected API metadata in JSON.
 
 - [Setup and run](#setup-and-run)
 - [Output and verification](#output-and-verification)
+- [Archive interfaces](api/README.md)
 - [Technical manuscript and build instructions](manuscript/README.md)
 
 ## Setup and run
@@ -59,8 +60,8 @@ accuracy are stored as JSON `null`.
 
 A failed page fetch ends the run with an incomplete summary and a nonzero
 exit status. Failed or skipped image downloads are counted once per entry
-and also result in a nonzero status. Sidecar write errors are reported
-separately in the console. Reruns start at page one. A completed download
+and also result in a nonzero status. Sidecar I/O errors are printed separately and do not affect the exit
+status on their own. Reruns start at page one. A completed download
 replaces its matching image, while an interrupted stream preserves the
 previous image and leaves no partial file under the final name.
 
