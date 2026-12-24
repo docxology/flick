@@ -22,6 +22,8 @@ TARGET_USERNAME = 'daniel_friedman'
 TARGET_URL = 'https://www.flickr.com/photos/daniel_friedman/'
 OUTPUT_DIR = Path('flickr_output')
 X_LARGE_SIZE_LABEL = 'X-Large' # Adjust if necessary, check API response for available sizes
+API_TIMEOUT = 30 # Seconds before a Flickr API request times out
+HTTP_TIMEOUT = (10, 60) # Connect and read timeouts in seconds for direct HTTP requests
 
 # --- Helper Functions ---
 def extract_username_from_url(url):
@@ -73,7 +75,7 @@ def extract_nsid_from_html(url):
     """Extract NSID from the HTML content of a Flickr page."""
     try:
         print(f"Trying to extract NSID from HTML of {url}")
-        response = requests.get(url)
+        response = requests.get(url, timeout=HTTP_TIMEOUT)
         if response.status_code == 200:
             # Look for pattern like "nsid":"NSID" in the HTML - this is more reliable
             nsid_pattern = r'"nsid":"([^"]+)"'
@@ -114,7 +116,7 @@ def download_photo(url, filepath):
     """Downloads a photo from a URL to a specified filepath."""
     temporary = None
     try:
-        with requests.get(url, stream=True) as response:
+        with requests.get(url, stream=True, timeout=HTTP_TIMEOUT) as response:
             response.raise_for_status()
             with tempfile.NamedTemporaryFile(dir=filepath.parent, delete=False) as stream:
                 temporary = Path(stream.name)
@@ -132,15 +134,25 @@ def download_photo(url, filepath):
 
 
 def save_metadata(photo_info, filepath):
-    """Saves photo metadata as a JSON file."""
+    """Saves photo metadata as a JSON file atomically."""
+    temporary = None
     try:
-        with open(filepath, 'w', encoding='utf-8') as f:
-            json.dump(photo_info, f, indent=4, ensure_ascii=False)
+        with tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', dir=filepath.parent, delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(photo_info, stream, indent=4, ensure_ascii=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+        temporary.replace(filepath)
         print(f"Saved metadata: {filepath.name}")
         return True
     except OSError as e:
         print(f"Error saving metadata {filepath.name}: {e}")
         return False
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 # --- Main Script ---
 def main():
@@ -153,7 +165,9 @@ def main():
     # Authenticate
     # Using non-OAuth for public data access, adjust if private data is needed
     try:
-        flickr = flickrapi.FlickrAPI(API_KEY, API_SECRET, format='parsed-json')
+        flickr = flickrapi.FlickrAPI(
+            API_KEY, API_SECRET, format='parsed-json', timeout=API_TIMEOUT
+        )
         print("Flickr API authentication successful (public access).")
     except Exception as e:
         print(f"Error authenticating with Flickr API: {e}")
@@ -208,6 +222,7 @@ def main():
     photos_processed = 0
     photos_downloaded = 0
     photos_failed = 0
+    sidecars_failed = 0
 
     while page <= total_pages:
         print(f"Fetching page {page}...")
@@ -282,7 +297,8 @@ def main():
 
                 # Save metadata regardless of download success
                 metadata_filepath = user_output_dir / f"{base_filename}_metadata.json"
-                save_metadata(metadata, metadata_filepath)
+                if not save_metadata(metadata, metadata_filepath):
+                    sidecars_failed += 1
 
                 # Download the photo if URL was found
                 if photo_url:
@@ -296,7 +312,8 @@ def main():
                         photos_failed += 1
                         metadata['download_error'] = metadata.get('download_error', '') + " Download failed."
                         # Re-save metadata with download error
-                        save_metadata(metadata, metadata_filepath)
+                        if not save_metadata(metadata, metadata_filepath):
+                            sidecars_failed += 1
                 else:
                     print(f"Could not find suitable download URL for photo {photo_id}.")
                     photos_failed += 1
@@ -320,9 +337,10 @@ def main():
     print(f"Total photos processed: {photos_processed}")
     print(f"Photos downloaded successfully: {photos_downloaded}")
     print(f"Photos failed/skipped: {photos_failed}")
+    print(f"Sidecar writes failed: {sidecars_failed}")
     print(f"Data saved in: {user_output_dir.resolve()}")
 
-    return int(incomplete or photos_failed > 0)
+    return int(incomplete or photos_failed > 0 or sidecars_failed > 0)
 
 if __name__ == "__main__":
     raise SystemExit(main())
