@@ -1,9 +1,11 @@
 # AGENTS.md — flick
 
 `flickr_scraper.py` is the single program module. Its dependencies are listed
-in `requirements.txt`. The repository has no automated tests or CI workflow.
+in `requirements.txt`; the offline regression suite uses `pytest` from
+`requirements-dev.txt`. CI runs the suite in GitHub Actions.
 
-- [User guide](docs/README.md) documents setup, run configuration, and outputs.
+- [User guide](docs/README.md) documents setup, run configuration, tests, and
+  outputs.
 - [Manuscript guide](docs/manuscript/README.md) documents the canonical
   manuscript source and render workflow.
 

@@ -5,6 +5,7 @@ photostream. It saves image files alongside selected API metadata in JSON.
 
 - [Setup and run](#setup-and-run)
 - [Output and verification](#output-and-verification)
+- [Tests](#tests)
 - [Archive interfaces](api/README.md)
 - [Technical manuscript and build instructions](manuscript/README.md)
 
@@ -43,6 +44,10 @@ none match, it uses the last returned entry, assuming Flickr ordered the list
 by size. Set `X_LARGE_SIZE_LABEL` to change the first preference. The script
 does not compare image dimensions.
 
+Every Flickr API request and direct HTTP download has an explicit timeout
+(`API_TIMEOUT` and `HTTP_TIMEOUT` in `flickr_scraper.py`), so a stalled
+connection fails the operation instead of hanging the run.
+
 ## Output and verification
 
 By default, files appear in `flickr_output/<TARGET_USERNAME>/` relative to the
@@ -60,10 +65,13 @@ accuracy are stored as JSON `null`.
 
 A failed page fetch ends the run with an incomplete summary and a nonzero
 exit status. Failed or skipped image downloads are counted once per entry
-and also result in a nonzero status. Sidecar I/O errors are printed separately and do not affect the exit
-status on their own. Reruns start at page one. A completed download
-replaces its matching image, while an interrupted stream preserves the
-previous image and leaves no partial file under the final name.
+and also result in a nonzero status. Sidecar write failures are counted
+separately in the summary and also result in a nonzero status. Reruns start
+at page one. A completed download replaces its matching image, while an
+interrupted stream preserves the previous image and leaves no partial file
+under the final name. Sidecars are written to a temporary file and atomically
+replaced, so a failed or interrupted write leaves any previous sidecar
+byte-for-byte intact.
 
 Open an image and inspect its matching sidecar. For example, substitute a real
 sidecar path in this command and confirm that the `id` and `flickr_url`
@@ -75,3 +83,16 @@ python -m json.tool "flickr_output/<username>/<photo_id>_<title>_metadata.json"
 
 Keep credentials and downloaded files outside commits. Sidecars can include
 coordinates from the public Flickr response.
+
+## Tests
+
+The offline regression suite mocks the Flickr client and HTTP responses, so
+it needs no credentials or network access. From the repository root:
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m py_compile flickr_scraper.py
+python -m pytest
+```
+
+GitHub Actions runs the same commands on pushes to `main` and pull requests.
