@@ -9,8 +9,9 @@ uses the API's returned page count to continue [@flickr-public-photos].
 
 For each listing entry, the script builds a sidecar and queries
 `flickr.photos.getSizes` for download URLs [@flickr-photo-sizes]. The
-default priority order is `X-Large`, `Large 2048`, `Large 1600`, `Large`,
-then `Original`. If no configured label matches, the script selects the final
+default priority order is `X-Large 6K`, `X-Large 5K`, `X-Large 4K`,
+`X-Large 3K`, `Large 2048`, `Large 1600`, `Large`, then `Original`. If no
+configured label matches, the script selects the final
 entry in Flickr's returned size list. That fallback depends on the list
 order. The priority list can select a derivative even when an original
 URL exists.
@@ -20,5 +21,6 @@ URL exists.
 The filename stem combines the photo ID and up to fifty sanitized title
 characters. The script attempts to write the sidecar before streaming the
 image. A download failure reported by the downloader triggers another
-sidecar write with an error message. A one-second pause follows each
-processed listing entry.
+sidecar write with an error message. A malformed listing entry is recorded in
+a sidecar with an error and counted as failed without stopping later entries.
+A one-second pause follows each processed listing entry.

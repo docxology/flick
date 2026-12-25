@@ -142,7 +142,7 @@ def test_main_archives_pages_with_size_priority(monkeypatch, tmp_path, capsys):
         sizes_by_photo={
             '1': [
                 ('Original', 'https://example.test/1_original.jpg'),
-                ('X-Large', 'https://example.test/1_xlargest.jpg'),
+                ('X-Large 6K', 'https://example.test/1_xlarge6k.jpg'),
             ],
             '2': [
                 ('Small', 'https://example.test/2_small.jpg'),
@@ -156,13 +156,89 @@ def test_main_archives_pages_with_size_priority(monkeypatch, tmp_path, capsys):
     assert flickr_scraper.main() == 0
     assert record.flickr_kwargs['timeout'] == flickr_scraper.API_TIMEOUT
     assert [url for url, _ in record.downloads] == [
-        'https://example.test/1_xlargest.jpg',
+        'https://example.test/1_xlarge6k.jpg',
         'https://example.test/2_large1600.jpg',
     ]
     output_dir = tmp_path / 'tester'
     assert (output_dir / '1_First_metadata.json').exists()
     assert (output_dir / '2_Second_metadata.json').exists()
     assert '--- Scraping Complete ---' in capsys.readouterr().out
+
+
+def test_main_prefers_real_x_large_size_labels(monkeypatch, tmp_path):
+    client = FakeFlickr(
+        pages=1,
+        photos_by_page={1: [make_photo('1')]},
+        sizes_by_photo={
+            '1': [
+                ('Large 2048', 'https://example.test/large2048.jpg'),
+                ('X-Large 3K', 'https://example.test/xlarge3k.jpg'),
+                ('X-Large 6K', 'https://example.test/xlarge6k.jpg'),
+                ('Original', 'https://example.test/original.jpg'),
+            ]
+        },
+    )
+    record = patch_main(monkeypatch, tmp_path, client)
+    patch_download(monkeypatch, record)
+
+    assert flickr_scraper.main() == 0
+    assert [url for url, _ in record.downloads] == [
+        'https://example.test/xlarge6k.jpg'
+    ]
+
+
+def test_main_skips_malformed_photo_entries_and_continues(
+    monkeypatch, tmp_path, capsys
+):
+    client = FakeFlickr(
+        pages=2,
+        photos_by_page={
+            1: [make_photo('1', 'First'), 'not-a-photo', make_photo('3', 'Third')],
+            2: [make_photo('4', 'Fourth')],
+        },
+        sizes_by_photo={
+            '1': [('X-Large 6K', 'https://example.test/1.jpg')],
+            '3': [('X-Large 6K', 'https://example.test/3.jpg')],
+            '4': [('X-Large 6K', 'https://example.test/4.jpg')],
+        },
+    )
+    record = patch_main(monkeypatch, tmp_path, client)
+    patch_download(monkeypatch, record)
+
+    assert flickr_scraper.main() == 1
+    assert [url for url, _ in record.downloads] == [
+        'https://example.test/1.jpg',
+        'https://example.test/3.jpg',
+        'https://example.test/4.jpg',
+    ]
+    output = capsys.readouterr().out
+    assert 'Photos failed/skipped: 1' in output
+    assert '--- Scraping Complete ---' in output
+    sidecar = tmp_path / 'tester' / 'entry_2_metadata.json'
+    assert 'Error processing listing entry' in json.loads(
+        sidecar.read_text()
+    )['download_error']
+
+
+def test_main_normalizes_nonstandard_description_and_tags(
+    monkeypatch, tmp_path
+):
+    photo = make_photo('1', 'Plain')
+    photo['description'] = 'plain string'
+    photo['tags'] = None
+    client = FakeFlickr(
+        pages=1,
+        photos_by_page={1: [photo]},
+        sizes_by_photo={'1': [('X-Large 6K', 'https://example.test/1.jpg')]},
+    )
+    record = patch_main(monkeypatch, tmp_path, client)
+    patch_download(monkeypatch, record)
+
+    assert flickr_scraper.main() == 0
+    sidecar = tmp_path / 'tester' / '1_Plain_metadata.json'
+    metadata = json.loads(sidecar.read_text())
+    assert metadata['description'] == 'plain string'
+    assert metadata['tags'] == []
 
 
 def test_main_falls_back_to_last_size(monkeypatch, tmp_path):

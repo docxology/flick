@@ -21,7 +21,16 @@ TARGET_USERNAME = 'daniel_friedman'
 # Photostream URL, used as a fallback source for the user ID
 TARGET_URL = 'https://www.flickr.com/photos/daniel_friedman/'
 OUTPUT_DIR = Path('flickr_output')
-X_LARGE_SIZE_LABEL = 'X-Large' # Adjust if necessary, check API response for available sizes
+SIZE_PRIORITY = [
+    'X-Large 6K',
+    'X-Large 5K',
+    'X-Large 4K',
+    'X-Large 3K',
+    'Large 2048',
+    'Large 1600',
+    'Large',
+    'Original',
+]
 API_TIMEOUT = 30 # Seconds before a Flickr API request times out
 HTTP_TIMEOUT = (10, 60) # Connect and read timeouts in seconds for direct HTTP requests
 
@@ -243,84 +252,109 @@ def main():
 
             for photo in current_photos:
                 photos_processed += 1
-                photo_id = photo['id']
-                photo_title = photo.get('title', 'untitled')
-                safe_title = "".join(c if c.isalnum() or c in (' ', '-', '_') else '_' for c in photo_title) # Sanitize title for filename
-                base_filename = f"{photo_id}_{safe_title[:50]}" # Limit filename length
-
-                print(f"Processing photo {photos_processed}: {photo_id} ('{photo_title}')")
-
-                # Prepare metadata to save
-                metadata = {
-                    'id': photo_id,
-                    'title': photo_title,
-                    'description': photo.get('description', {}).get('_content', ''),
-                    'tags': photo.get('tags', '').split(),
-                    'machine_tags': photo.get('machine_tags', ''),
-                    'date_taken': photo.get('datetaken', ''),
-                    'owner_name': photo.get('ownername', ''),
-                    'views': photo.get('views', 0),
-                    'media': photo.get('media', ''),
-                    'latitude': photo.get('latitude'),
-                    'longitude': photo.get('longitude'),
-                    'accuracy': photo.get('accuracy'),
-                    'flickr_url': f"https://www.flickr.com/photos/{user_id}/{photo_id}"
-                }
-
-                # --- Find desired photo size URL ---
-                photo_url = None
+                photo_id = photo.get('id') if isinstance(photo, dict) else None
                 try:
-                    sizes = flickr.photos.getSizes(photo_id=photo_id)
-                    available_sizes = {s['label']: s['source'] for s in sizes['sizes']['size']}
-                    metadata['available_sizes'] = available_sizes # Add sizes info to metadata
+                    if not isinstance(photo, dict):
+                        raise ValueError(
+                            f"photo entry is {type(photo).__name__}, expected a mapping"
+                        )
+                    if photo_id is None:
+                        raise ValueError("photo entry has no id")
 
-                    # Prioritize sizes: X-Large, 2048, 1600, 1024, Original, Large
-                    size_priority = [X_LARGE_SIZE_LABEL, 'Large 2048', 'Large 1600', 'Large', 'Original']
-                    for label in size_priority:
-                        if label in available_sizes:
-                            photo_url = available_sizes[label]
-                            print(f"Found '{label}' size URL.")
-                            break
-                    if not photo_url:
-                        # Fallback to largest available if specific labels not found
-                        largest_size = sizes['sizes']['size'][-1] # Assume last is largest
-                        photo_url = largest_size['source']
-                        print(f"Desired sizes not found. Falling back to largest available: '{largest_size['label']}'.")
+                    raw_title = photo.get('title', 'untitled')
+                    photo_title = raw_title if isinstance(raw_title, str) else str(raw_title)
+                    safe_title = "".join(c if c.isalnum() or c in (' ', '-', '_') else '_' for c in photo_title) # Sanitize title for filename
+                    base_filename = f"{photo_id}_{safe_title[:50]}" # Limit filename length
 
-                except flickrapi.exceptions.FlickrError as e:
-                    print(f"Error getting sizes for photo {photo_id}: {e}")
-                    metadata['download_error'] = f"Could not get sizes: {e}"
-                except Exception as e:
-                     print(f"Unexpected error getting sizes for photo {photo_id}: {e}")
-                     metadata['download_error'] = f"Unexpected error getting sizes: {e}"
+                    print(f"Processing photo {photos_processed}: {photo_id} ('{photo_title}')")
+
+                    description = photo.get('description') or {}
+                    if isinstance(description, dict):
+                        description = description.get('_content', '')
+                    tags = photo.get('tags') or ''
+                    if not isinstance(tags, str):
+                        tags = str(tags)
+
+                    # Prepare metadata to save
+                    metadata = {
+                        'id': photo_id,
+                        'title': photo_title,
+                        'description': description,
+                        'tags': tags.split(),
+                        'machine_tags': photo.get('machine_tags', ''),
+                        'date_taken': photo.get('datetaken', ''),
+                        'owner_name': photo.get('ownername', ''),
+                        'views': photo.get('views', 0),
+                        'media': photo.get('media', ''),
+                        'latitude': photo.get('latitude'),
+                        'longitude': photo.get('longitude'),
+                        'accuracy': photo.get('accuracy'),
+                        'flickr_url': f"https://www.flickr.com/photos/{user_id}/{photo_id}"
+                    }
+
+                    # --- Find desired photo size URL ---
+                    photo_url = None
+                    try:
+                        sizes = flickr.photos.getSizes(photo_id=photo_id)
+                        available_sizes = {s['label']: s['source'] for s in sizes['sizes']['size']}
+                        metadata['available_sizes'] = available_sizes # Add sizes info to metadata
+
+                        # Prioritize real Flickr extra-large labels, then the next largest
+                        for label in SIZE_PRIORITY:
+                            if label in available_sizes:
+                                photo_url = available_sizes[label]
+                                print(f"Found '{label}' size URL.")
+                                break
+                        if not photo_url:
+                            # Fallback to largest available if specific labels not found
+                            largest_size = sizes['sizes']['size'][-1] # Assume last is largest
+                            photo_url = largest_size['source']
+                            print(f"Desired sizes not found. Falling back to largest available: '{largest_size['label']}'.")
+
+                    except flickrapi.exceptions.FlickrError as e:
+                        print(f"Error getting sizes for photo {photo_id}: {e}")
+                        metadata['download_error'] = f"Could not get sizes: {e}"
+                    except Exception as e:
+                        print(f"Unexpected error getting sizes for photo {photo_id}: {e}")
+                        metadata['download_error'] = f"Unexpected error getting sizes: {e}"
 
 
-                # Save metadata regardless of download success
-                metadata_filepath = user_output_dir / f"{base_filename}_metadata.json"
-                if not save_metadata(metadata, metadata_filepath):
-                    sidecars_failed += 1
+                    # Save metadata regardless of download success
+                    metadata_filepath = user_output_dir / f"{base_filename}_metadata.json"
+                    if not save_metadata(metadata, metadata_filepath):
+                        sidecars_failed += 1
 
-                # Download the photo if URL was found
-                if photo_url:
-                    # Determine file extension
-                    file_extension = Path(urlparse(photo_url).path).suffix or '.jpg' # Default to .jpg if no extension
-                    photo_filepath = user_output_dir / f"{base_filename}{file_extension}"
+                    # Download the photo if URL was found
+                    if photo_url:
+                        # Determine file extension
+                        file_extension = Path(urlparse(photo_url).path).suffix or '.jpg' # Default to .jpg if no extension
+                        photo_filepath = user_output_dir / f"{base_filename}{file_extension}"
 
-                    if download_photo(photo_url, photo_filepath):
-                        photos_downloaded += 1
+                        if download_photo(photo_url, photo_filepath):
+                            photos_downloaded += 1
+                        else:
+                            photos_failed += 1
+                            metadata['download_error'] = metadata.get('download_error', '') + " Download failed."
+                            # Re-save metadata with download error
+                            if not save_metadata(metadata, metadata_filepath):
+                                sidecars_failed += 1
                     else:
+                        print(f"Could not find suitable download URL for photo {photo_id}.")
                         photos_failed += 1
-                        metadata['download_error'] = metadata.get('download_error', '') + " Download failed."
-                        # Re-save metadata with download error
-                        if not save_metadata(metadata, metadata_filepath):
-                            sidecars_failed += 1
-                else:
-                    print(f"Could not find suitable download URL for photo {photo_id}.")
+                except Exception as e:
                     photos_failed += 1
-
-
-                # Respect Flickr API usage limits
-                time.sleep(1) # Add a small delay between API calls
+                    identifier = photo_id if photo_id is not None else f"entry_{photos_processed}"
+                    print(f"Error processing photo {identifier}: {e}")
+                    metadata = {
+                        'id': photo_id,
+                        'download_error': f"Error processing listing entry: {e}",
+                    }
+                    metadata_filepath = user_output_dir / f"{identifier}_metadata.json"
+                    if not save_metadata(metadata, metadata_filepath):
+                        sidecars_failed += 1
+                finally:
+                    # Respect Flickr API usage limits
+                    time.sleep(1) # Add a small delay between API calls
 
             page += 1
 
