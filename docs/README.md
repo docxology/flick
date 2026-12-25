@@ -38,11 +38,12 @@ python flickr_scraper.py
 ```
 
 The script requests up to 100 items per page and sleeps one second after each
-processed item. It uses the first size label Flickr returns from the priority
-list `X-Large`, `Large 2048`, `Large 1600`, `Large`, `Original`. If
-none match, it uses the last returned entry, assuming Flickr ordered the list
-by size. Set `X_LARGE_SIZE_LABEL` to change the first preference. The script
-does not compare image dimensions.
+processed item. It uses the first available size label from the priority list
+`X-Large 6K`, `X-Large 5K`, `X-Large 4K`, `X-Large 3K`, `Large 2048`,
+`Large 1600`, `Large`, `Original`. If none match, it uses the last returned
+entry, assuming Flickr ordered the list by size. Edit `SIZE_PRIORITY` in
+`flickr_scraper.py` to change the preference order. The script does not
+compare image dimensions.
 
 Every Flickr API request and direct HTTP download has an explicit timeout
 (`API_TIMEOUT` and `HTTP_TIMEOUT` in `flickr_scraper.py`), so a stalled
@@ -64,7 +65,9 @@ and no usable image. Tags are split on whitespace, and absent coordinates and
 accuracy are stored as JSON `null`.
 
 A failed page fetch ends the run with an incomplete summary and a nonzero
-exit status. Failed or skipped image downloads are counted once per entry
+exit status. A malformed listing entry is recorded in its own sidecar with a
+`download_error`, counted as failed, and does not stop later entries or pages.
+Failed or skipped image downloads are counted once per entry
 and also result in a nonzero status. Sidecar write failures are counted
 separately in the summary and also result in a nonzero status. Reruns start
 at page one. A completed download replaces its matching image, while an
