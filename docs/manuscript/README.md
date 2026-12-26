@@ -46,3 +46,9 @@ lands in `output/pdf/` in the Flick checkout, with the assembled edition
 named `*_combined.pdf`. Open it and check the abstract, archiving method,
 verification and limitations sections, the workflow figure, and the three
 references. Check the validation result before sharing the PDF.
+
+## Repository-standard render path
+
+`docs/manuscript/config.yaml` lists the canonical ordered section `files` for the docxology public-repository standard. Validate and render an offline Markdown/HTML edition with `python scripts/render_manuscript.py --root . --validate-only` and `python scripts/render_manuscript.py --root . --formats md,html`; rendered output and `render_manifest.json` go to `output/manuscript/` and are regenerable.
+The six token-free sections listed in `docs/manuscript/config.yaml` render offline with `python scripts/render_manuscript.py --root . --formats md,html`; the repository manuscript README documents the archive narrative and method.
+
