@@ -1,6 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "flick"
 version = "0.1.0"
 description = "Archive a public Flickr photostream as image files and JSON metadata sidecars."
 requires-python = ">=3.11"
-dependencies = []
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+  { name = "Daniel Ari Friedman", email = "daniel@activeinference.institute" },
+]
+keywords = ["flickr", "archiver", "photostream", "metadata", "cli"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+]
+dependencies = [
+  "flickrapi==2.4.0",
+  "requests==2.34.2",
+  "python-dotenv==1.2.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0"]
+
+[project.scripts]
+flick = "flickr_scraper:cli"
+
+[project.urls]
+Homepage = "https://github.com/docxology/flick"
+Repository = "https://github.com/docxology/flick"
+Issues = "https://github.com/docxology/flick/issues"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["flickr_scraper.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

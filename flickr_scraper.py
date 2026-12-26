@@ -1,3 +1,4 @@
+import argparse
 import flickrapi
 import os
 import json
@@ -5,6 +6,7 @@ import requests
 import tempfile
 import time
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlparse
 from dotenv import load_dotenv
@@ -33,6 +35,10 @@ SIZE_PRIORITY = [
 ]
 API_TIMEOUT = 30 # Seconds before a Flickr API request times out
 HTTP_TIMEOUT = (10, 60) # Connect and read timeouts in seconds for direct HTTP requests
+RETRY_ATTEMPTS = 3 # Attempts for transient Flickr errors (429/5xx)
+RETRY_BASE_DELAY = 1.0 # Base seconds for exponential backoff between retries
+
+__version__ = '0.1.0'
 
 # --- Helper Functions ---
 def extract_username_from_url(url):
@@ -127,6 +133,16 @@ def download_photo(url, filepath):
     try:
         with requests.get(url, stream=True, timeout=HTTP_TIMEOUT) as response:
             response.raise_for_status()
+            content_type = ''
+            headers = getattr(response, 'headers', None) or {}
+            content_type = headers.get('Content-Type', '')
+            media_type = content_type.split(';', 1)[0].strip().lower()
+            if not media_type.startswith('image/'):
+                print(
+                    f"Error downloading {url}: unexpected Content-Type "
+                    f"{content_type!r} (expected image/*)"
+                )
+                return False
             with tempfile.NamedTemporaryFile(dir=filepath.parent, delete=False) as stream:
                 temporary = Path(stream.name)
                 for chunk in response.iter_content(chunk_size=8192):
@@ -163,8 +179,80 @@ def save_metadata(photo_info, filepath):
         if temporary is not None:
             temporary.unlink(missing_ok=True)
 
+def is_retryable_flickr_error(error):
+    """Return True for transient Flickr errors worth retrying (429 or 5xx)."""
+    code = getattr(error, 'code', None)
+    if isinstance(code, int) and (code == 429 or 500 <= code <= 599):
+        return True
+    message = str(error)
+    return bool(re.search(r'\b(?:429|5\d\d)\b', message))
+
+
+def call_with_retry(func, *args, **kwargs):
+    """Call a Flickr API operation with bounded exponential backoff.
+
+    Non-retryable errors propagate immediately. Retryable errors are retried
+    up to ``RETRY_ATTEMPTS`` total attempts, sleeping ``RETRY_BASE_DELAY``
+    seconds, doubling each time.
+    """
+    last_error = None
+    for attempt in range(RETRY_ATTEMPTS):
+        try:
+            return func(*args, **kwargs)
+        except flickrapi.exceptions.FlickrError as error:
+            last_error = error
+            if not is_retryable_flickr_error(error) or attempt == RETRY_ATTEMPTS - 1:
+                raise
+            delay = RETRY_BASE_DELAY * (2 ** attempt)
+            print(
+                f"Transient Flickr error: {error}; retrying in {delay:g}s "
+                f"(attempt {attempt + 2}/{RETRY_ATTEMPTS})"
+            )
+            time.sleep(delay)
+    raise last_error
+
+
+def build_parser():
+    """Build the command-line parser for the archiver."""
+    parser = argparse.ArgumentParser(
+        description='Archive a public Flickr photostream as images and JSON sidecars.'
+    )
+    parser.add_argument(
+        '--username',
+        default=os.getenv('FLICKR_TARGET_USERNAME', TARGET_USERNAME),
+        help='Flickr username to archive (default: %(default)s)',
+    )
+    parser.add_argument(
+        '--url',
+        default=os.getenv('FLICKR_TARGET_URL', TARGET_URL),
+        help='Flickr photostream URL used as lookup fallback (default: %(default)s)',
+    )
+    parser.add_argument(
+        '--output-dir',
+        default=os.getenv('FLICKR_OUTPUT_DIR', str(OUTPUT_DIR)),
+        help='Parent output directory (default: %(default)s)',
+    )
+    parser.add_argument(
+        '--size-priority',
+        default=os.getenv('FLICKR_SIZE_PRIORITY', ','.join(SIZE_PRIORITY)),
+        help='Comma-separated preferred Flickr size labels (default: %(default)s)',
+    )
+    return parser
+
+
+def parse_args(argv=None):
+    """Parse CLI arguments and return a normalized configuration namespace."""
+    args = build_parser().parse_args([] if argv is None else list(argv))
+    args.output_dir = Path(args.output_dir)
+    args.size_priority = [
+        item.strip() for item in args.size_priority.split(',') if item.strip()
+    ]
+    return args
+
+
 # --- Main Script ---
-def main():
+def main(argv=None):
+    args = parse_args(argv)
     # Check if API keys were loaded successfully
     if not API_KEY or not API_SECRET:
         print("ERROR: FLICKR_API_KEY or FLICKR_API_SECRET not found.")
@@ -186,24 +274,24 @@ def main():
     user_id = None
     
     # Method 1: Directly try the username
-    user_id = get_user_id(flickr, TARGET_USERNAME)
+    user_id = get_user_id(flickr, args.username)
     
     # Method 2: Try extracting username from URL and use that
     if not user_id:
-        url_username = extract_username_from_url(TARGET_URL)
-        if url_username and url_username != TARGET_USERNAME:
+        url_username = extract_username_from_url(args.url)
+        if url_username and url_username != args.username:
             print(f"Trying URL extracted username: {url_username}")
             user_id = get_user_id(flickr, url_username)
     
     # Method 3: Try using the URL path as an NSID
     if not user_id:
-        url_path = extract_username_from_url(TARGET_URL)
+        url_path = extract_username_from_url(args.url)
         if url_path:
             user_id = get_user_id_from_url_path(flickr, url_path)
     
     # Method 4: Try extracting NSID from HTML
     if not user_id:
-        user_id = extract_nsid_from_html(TARGET_URL)
+        user_id = extract_nsid_from_html(args.url)
         if user_id:
             # Verify this NSID works
             try:
@@ -221,7 +309,7 @@ def main():
         return 1
 
     # Create output directory
-    user_output_dir = OUTPUT_DIR / TARGET_USERNAME
+    user_output_dir = args.output_dir / args.username
     user_output_dir.mkdir(parents=True, exist_ok=True)
     print(f"Output directory: {user_output_dir}")
 
@@ -239,7 +327,8 @@ def main():
             # Fetch photos list for the current page
             # extras: the metadata fields copied into each sidecar. The download URL
             # itself comes from photos.getSizes below, not from extras.
-            photos_data = flickr.people.getPublicPhotos(
+            photos_data = call_with_retry(
+                flickr.people.getPublicPhotos,
                 user_id=user_id,
                 extras='description,tags,date_taken,geo,owner_name,machine_tags,o_dims,views,media',
                 per_page=100, # Max 500
@@ -295,12 +384,12 @@ def main():
                     # --- Find desired photo size URL ---
                     photo_url = None
                     try:
-                        sizes = flickr.photos.getSizes(photo_id=photo_id)
+                        sizes = call_with_retry(flickr.photos.getSizes, photo_id=photo_id)
                         available_sizes = {s['label']: s['source'] for s in sizes['sizes']['size']}
                         metadata['available_sizes'] = available_sizes # Add sizes info to metadata
 
                         # Prioritize real Flickr extra-large labels, then the next largest
-                        for label in SIZE_PRIORITY:
+                        for label in args.size_priority:
                             if label in available_sizes:
                                 photo_url = available_sizes[label]
                                 print(f"Found '{label}' size URL.")
@@ -376,5 +465,10 @@ def main():
 
     return int(incomplete or photos_failed > 0 or sidecars_failed > 0)
 
+def cli():
+    """Console-script entry point: parse process argv and run the archiver."""
+    return main(sys.argv[1:])
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(cli())

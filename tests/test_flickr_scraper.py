@@ -8,11 +8,19 @@ import flickr_scraper
 
 
 class FakeResponse:
-    def __init__(self, chunks=(), error=None, text='', status_code=200):
+    def __init__(
+        self,
+        chunks=(),
+        error=None,
+        text='',
+        status_code=200,
+        headers=None,
+    ):
         self.chunks = chunks
         self.error = error
         self.text = text
         self.status_code = status_code
+        self.headers = {'Content-Type': 'image/jpeg'} if headers is None else headers
 
     def __enter__(self):
         return self
@@ -466,4 +474,125 @@ def test_extract_nsid_from_html_finds_nsid(monkeypatch):
     assert (
         flickr_scraper.extract_nsid_from_html('https://www.flickr.com/photos/x/')
         == '12345@N00'
+    )
+
+
+def test_cli_options_override_targets_without_editing_source(
+    monkeypatch, tmp_path, capsys
+):
+    client = FakeFlickr(
+        pages=1,
+        photos_by_page={1: [make_photo('1', 'First')]},
+        sizes_by_photo={'1': [('Large', 'https://example.test/1.jpg')]},
+    )
+    record = patch_main(monkeypatch, tmp_path, client)
+    patch_download(monkeypatch, record)
+
+    assert flickr_scraper.main() == 0
+    assert (tmp_path / 'tester' / '1_First_metadata.json').exists()
+
+    other = FakeFlickr(
+        pages=1,
+        photos_by_page={1: [make_photo('7', 'Other')]},
+        sizes_by_photo={'7': [('Large', 'https://example.test/7.jpg')]},
+    )
+    record = patch_main(monkeypatch, tmp_path / 'alt', other)
+    patch_download(monkeypatch, record)
+
+    assert (
+        flickr_scraper.main(
+            [
+                '--username',
+                'other_user',
+                '--url',
+                'https://www.flickr.com/photos/other_user/',
+                '--output-dir',
+                str(tmp_path / 'alt'),
+                '--size-priority',
+                'Small, Large',
+            ]
+        )
+        == 0
+    )
+    assert (tmp_path / 'alt' / 'other_user' / '7_Other_metadata.json').exists()
+
+
+def test_build_parser_help_lists_configuration_flags():
+    help_text = flickr_scraper.build_parser().format_help()
+    for flag in ('--username', '--url', '--output-dir', '--size-priority'):
+        assert flag in help_text
+
+
+def test_download_photo_rejects_html_content_type(tmp_path, monkeypatch):
+    destination = tmp_path / 'photo.jpg'
+    destination.write_bytes(b'original')
+
+    def html_get(url, **kwargs):
+        return FakeResponse(
+            chunks=[b'<html>consent</html>'],
+            headers={'Content-Type': 'text/html; charset=utf-8'},
+        )
+
+    monkeypatch.setattr(flickr_scraper.requests, 'get', html_get)
+
+    assert (
+        flickr_scraper.download_photo('https://example.test/photo.jpg', destination)
+        is False
+    )
+    assert destination.read_bytes() == b'original'
+    assert list(tmp_path.iterdir()) == [destination]
+
+
+def test_page_fetch_retries_transient_429_and_succeeds(monkeypatch, tmp_path):
+    client = FakeFlickr(
+        pages=1,
+        photos_by_page={1: [make_photo('1', 'First')]},
+        sizes_by_photo={'1': [('Large', 'https://example.test/1.jpg')]},
+    )
+    attempts = {'count': 0}
+
+    class RetryOncePeople:
+        def findByUsername(self, username):
+            return {'user': {'nsid': '12345@N00'}}
+
+        def getPublicPhotos(self, **kwargs):
+            attempts['count'] += 1
+            if attempts['count'] == 1:
+                raise flickrapi.exceptions.FlickrError('rate limited', code=429)
+            return {
+                'photos': {
+                    'pages': 1,
+                    'photo': [make_photo('1', 'First')],
+                }
+            }
+
+    client.people = RetryOncePeople()
+    record = patch_main(monkeypatch, tmp_path, client)
+    patch_download(monkeypatch, record)
+    sleeps = []
+    monkeypatch.setattr(
+        flickr_scraper.time, 'sleep', lambda seconds: sleeps.append(seconds)
+    )
+
+    assert flickr_scraper.main() == 0
+    assert attempts['count'] >= 2
+    assert any(delay >= flickr_scraper.RETRY_BASE_DELAY for delay in sleeps)
+    assert [url for url, _ in record.downloads] == ['https://example.test/1.jpg']
+
+
+def test_retryable_error_classification():
+    assert flickr_scraper.is_retryable_flickr_error(
+        flickrapi.exceptions.FlickrError('rate limited', code=429)
+    )
+    assert flickr_scraper.is_retryable_flickr_error(
+        flickrapi.exceptions.FlickrError('server error', code=503)
+    )
+    assert flickr_scraper.is_retryable_flickr_error(
+        flickrapi.exceptions.FlickrError('HTTP 500')
+    )
+    assert not flickr_scraper.is_retryable_flickr_error(
+        flickrapi.exceptions.FlickrError('not found', code=1)
+    )
+    assert not flickr_scraper.is_retryable_flickr_error(
+        flickrapi.exceptions.FlickrError('page failed')
     )

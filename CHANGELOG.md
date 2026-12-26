@@ -6,6 +6,19 @@ All notable changes to `flick` are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `pyproject.toml` now declares runtime dependencies, dev extras, MIT license,
+  project URLs and the `flick` console script; `uv.lock` is committed.
+- CLI flags and environment overrides for `--username`, `--url`,
+  `--output-dir` and `--size-priority` (#25).
+
+### Fixed
+
+- Downloaded images are rejected when the response `Content-Type` is not
+  `image/*`, and transient Flickr API errors (429/5xx) on page fetches and
+  size lookups are retried with bounded exponential backoff (#26).
+
 ## [0.1.0] - 2026-12-26
 
 ### Added
