@@ -4,7 +4,7 @@
   "name": "flick",
   "description": "Archive a public Flickr photostream as image files and JSON metadata sidecars.",
   "version": "0.1.0",
-  "license": "https://spdx.org/licenses/Apache-2.0",
+  "license": "https://spdx.org/licenses/MIT",
   "codeRepository": "https://github.com/docxology/flick",
   "author": [
     {
