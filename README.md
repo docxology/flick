@@ -8,3 +8,7 @@ describes the archiving method and includes reproducible render instructions.
 
 Released under the [MIT License](LICENSE). See [CITATION.cff](CITATION.cff)
 for software citation metadata.
+
+## Tests and verification
+
+Run the test suite with `python -m pytest -q` (after installing `requirements-dev.txt`). Documentation lives under [docs/](docs/README.md), including [docs/verification.md](docs/verification.md) and the [API notes](docs/api/README.md).

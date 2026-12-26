@@ -1,5 +1,6 @@
 paper:
   title: "Flick: Archiving a Public Flickr Photostream"
+  version: "0.1.0"
 
 authors:
   - name: "Daniel Ari Friedman"
@@ -21,3 +22,13 @@ render:
     slides: false
     docx: false
     epub: false
+
+# Canonical ordered section list for the docxology public-repository standard
+# and scripts/render_manuscript.py.
+files:
+  - "00_abstract.md"
+  - "01_introduction.md"
+  - "02_method.md"
+  - "03_verification.md"
+  - "04_limitations.md"
+  - "99_references.md"

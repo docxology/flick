@@ -1,0 +1,6 @@
+[project]
+name = "flick"
+version = "0.1.0"
+description = "Archive a public Flickr photostream as image files and JSON metadata sidecars."
+requires-python = ">=3.11"
+dependencies = []
