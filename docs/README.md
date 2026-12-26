@@ -28,21 +28,36 @@ FLICKR_API_KEY=your_key
 FLICKR_API_SECRET=your_secret
 ```
 
-To target another account, edit both `TARGET_USERNAME` and `TARGET_URL` in
-[`flickr_scraper.py`](../flickr_scraper.py). The script looks up the username
-first. If that lookup fails, it attempts to resolve the URL. The configured
-username also determines the output folder name.
+Choose the target account, fallback URL, output directory and size priority
+with command-line options or environment variables. Defaults match the original
+configuration (`daniel_friedman`,
+`https://www.flickr.com/photos/daniel_friedman/`, `flickr_output`, and the
+size list below).
+
+| Option | Environment variable | Default |
+| --- | --- | --- |
+| `--username` | `FLICKR_TARGET_USERNAME` | `daniel_friedman` |
+| `--url` | `FLICKR_TARGET_URL` | `https://www.flickr.com/photos/daniel_friedman/` |
+| `--output-dir` | `FLICKR_OUTPUT_DIR` | `flickr_output` |
+| `--size-priority` | `FLICKR_SIZE_PRIORITY` (comma-separated) | see below |
+
+The script looks up the username first. If that lookup fails, it attempts to
+resolve the URL. The configured username also determines the output folder
+name. Run `python flickr_scraper.py --help` for the option summary, or after
+installing the package use `flick --username another_account`.
 
 ```bash
-python flickr_scraper.py
+python flickr_scraper.py --username another_account --output-dir archive/
+# or
+python flickr_scraper.py --url https://www.flickr.com/photos/another_account/ --output-dir archive/
 ```
 
 The script requests up to 100 items per page and sleeps one second after each
 processed item. It uses the first available size label from the priority list
 `X-Large 6K`, `X-Large 5K`, `X-Large 4K`, `X-Large 3K`, `Large 2048`,
 `Large 1600`, `Large`, `Original`. If none match, it uses the last returned
-entry, assuming Flickr ordered the list by size. Edit `SIZE_PRIORITY` in
-`flickr_scraper.py` to change the preference order. The script does not
+entry, assuming Flickr ordered the list by size. Pass `--size-priority` or set
+`FLICKR_SIZE_PRIORITY` to change the preference order. The script does not
 compare image dimensions.
 
 Every Flickr API request and direct HTTP download has an explicit timeout
@@ -64,8 +79,13 @@ A failed size lookup or download can leave a sidecar with `download_error`
 and no usable image. Tags are split on whitespace, and absent coordinates and
 accuracy are stored as JSON `null`.
 
-A failed page fetch ends the run with an incomplete summary and a nonzero
-exit status. A malformed listing entry is recorded in its own sidecar with a
+Transient Flickr API errors (HTTP 429 or 5xx codes) on page fetches and size
+lookups are retried up to three attempts with exponential backoff (1s, then
+2s). Non-retryable errors and exhausted retries on a page fetch end the run
+with an incomplete summary and a nonzero exit status. Downloads check the
+response `Content-Type` and reject non-`image/*` responses (for example an
+HTML interstitial page) as a download failure without replacing any existing
+file. A malformed listing entry is recorded in its own sidecar with a
 `download_error`, counted as failed, and does not stop later entries or pages.
 Failed or skipped image downloads are counted once per entry
 and also result in a nonzero status. Sidecar write failures are counted
