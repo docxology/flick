@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "flick"
-version = "0.1.0"
+version = "2026.12.29"
 description = "Archive a public Flickr photostream as image files and JSON metadata sidecars."
 requires-python = ">=3.11"
 license = "MIT"

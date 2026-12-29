@@ -1,8 +1,10 @@
 # Versioning and releases — flick
 
+Use calendar versions (`YYYY.MM.DD`) for development. A planned changelog entry identifies a development version. Publish release notes and a date only when the release ships. Keep earlier tags and release identifiers unchanged.
+
 Keep `pyproject.toml`, `flickr_scraper.__version__`, `CITATION.cff`,
 `codemeta.json`, `paper.version` in `docs/manuscript/config.yaml` and
-the latest release in `CHANGELOG.md` in sync.
+the first version heading in `CHANGELOG.md` in sync.
 
 ## Check consistency
 

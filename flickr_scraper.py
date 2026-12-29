@@ -38,7 +38,7 @@ HTTP_TIMEOUT = (10, 60) # Connect and read timeouts in seconds for direct HTTP r
 RETRY_ATTEMPTS = 3 # Attempts for transient Flickr errors (429/5xx)
 RETRY_BASE_DELAY = 1.0 # Base seconds for exponential backoff between retries
 
-__version__ = '0.1.0'
+__version__ = '2026.12.29'
 
 # --- Helper Functions ---
 def extract_username_from_url(url):
