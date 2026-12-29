@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check version consistency across pyproject, CITATION.cff, CHANGELOG, and package."""
+"""Check the Flick release version across software and publication metadata."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -31,6 +32,38 @@ def pyproject_version(root: Path) -> str | None:
         if isinstance(project, dict) and isinstance(project.get("version"), str)
         else None
     )
+
+
+def paper_version(root: Path) -> str | None:
+    """Read the direct version field in the manuscript's block-style paper mapping."""
+    in_paper = False
+    indent = None
+    for line in _read(root / "docs/manuscript/config.yaml").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):
+            in_paper = bool(re.fullmatch(r"paper:\s*(?:#.*)?", line))
+            indent = None
+        elif in_paper:
+            width = len(line) - len(line.lstrip())
+            if indent is None:
+                indent = width
+            if width == indent:
+                match = re.fullmatch(
+                    r"""version:\s*(["']?)([^"'\s#]+)\1\s*(?:#.*)?""", line.strip()
+                )
+                if match:
+                    return match.group(2)
+    return None
+
+
+def codemeta_version(root: Path) -> str | None:
+    try:
+        data = json.loads(_read(root / "codemeta.json"))
+    except json.JSONDecodeError:
+        return None
+    version = data.get("version") if isinstance(data, dict) else None
+    return version if isinstance(version, str) else None
 
 
 def package_version(root: Path) -> tuple[str | None, str | None]:
@@ -78,6 +111,17 @@ def main(argv: list[str] | None = None) -> int:
     cited_match = _CITATION_VERSION.search(_read(root / "CITATION.cff"))
     cited = cited_match.group(1) if cited_match else None
     check("versioning.citation", cited == recorded, f"CITATION.cff version: {cited!r}")
+    module = _PACKAGE_VERSION.search(_read(root / "flickr_scraper.py"))
+    for label, field, version in (
+        ("manuscript", "paper.version", paper_version(root)),
+        ("codemeta", "codemeta.json version", codemeta_version(root)),
+        ("module", "flickr_scraper.__version__", module.group(1) if module else None),
+    ):
+        check(
+            f"versioning.{label}",
+            version is not None and version == recorded,
+            f"{field}={version!r} vs pyproject {recorded!r}",
+        )
     pkg_name, pkg_ver = package_version(root)
     if pkg_name is not None:
         check(

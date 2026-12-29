@@ -15,6 +15,9 @@ All notable changes to `flick` are documented here. The format follows
 
 ### Fixed
 
+- The version check now rejects stale manuscript, CodeMeta and module versions
+  (#29). Both curated API pages cover the installed command and retry helpers,
+  and the testing guide describes the compliance job (#30, #31).
 - Downloaded images are rejected when the response `Content-Type` is not
   `image/*`, and transient Flickr API errors (429/5xx) on page fetches and
   size lookups are retried with bounded exponential backoff (#26).
