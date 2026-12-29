@@ -2,7 +2,7 @@
 
 All notable changes to `flick` are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+[Calendar Versioning](https://calver.org/).
 
 ## [Unreleased]
 
@@ -21,6 +21,12 @@ All notable changes to `flick` are documented here. The format follows
 - Downloaded images are rejected when the response `Content-Type` is not
   `image/*`, and transient Flickr API errors (429/5xx) on page fetches and
   size lookups are retried with bounded exponential backoff (#26).
+
+## [2026.12.29] (planned)
+
+### Changed
+
+- Use calendar versions in the form `YYYY.MM.DD`, with an optional same-day revision. Earlier release identifiers remain unchanged.
 
 ## [0.1.0] - 2026-12-26
 
