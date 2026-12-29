@@ -7,10 +7,16 @@ manuscript file contracts, version consistency, and API/verification surfaces.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
+import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -146,7 +152,8 @@ def test_version_consistency() -> None:
         f"newest CHANGELOG heading {released[:1]} != {version}"
     )
     config = _read("docs/manuscript/config.yaml")
-    assert _paper_version(config), "manuscript paper.version missing"
+    assert _paper_version(config) == version, "manuscript paper.version mismatch"
+    assert json.loads(_read("codemeta.json"))["version"] == version
     package_json = ROOT / "package.json"
     if package_json.is_file():
         assert (
@@ -169,3 +176,49 @@ def test_api_and_verification_surfaces() -> None:
     workflows = list(workflow_dir.glob("*.yml")) + list(workflow_dir.glob("*.yaml"))
     assert workflows, "no CI workflow"
     assert any("test" in p.read_text(encoding="utf-8").lower() for p in workflows)
+
+
+@pytest.mark.parametrize(
+    ("path", "label"),
+    [
+        ("docs/manuscript/config.yaml", "manuscript"),
+        ("codemeta.json", "codemeta"),
+        ("flickr_scraper.py", "module"),
+    ],
+)
+def test_checker_rejects_version_drift(tmp_path: Path, path: str, label: str) -> None:
+    for rel in (
+        "pyproject.toml", "CITATION.cff", "CHANGELOG.md",
+        "docs/manuscript/config.yaml", "codemeta.json", "flickr_scraper.py",
+    ):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, target)
+    command = [
+        sys.executable, str(ROOT / "scripts/check_versioning.py"), "--root", str(tmp_path)
+    ]
+    subprocess.run(command, check=True)
+    version = tomllib.loads(_read("pyproject.toml"))["project"]["version"]
+    target = tmp_path / path
+    target.write_text(_read(path).replace(version, "999.0.0"), encoding="utf-8")
+    failed = subprocess.run(command, capture_output=True, text=True)
+    assert failed.returncode == 1
+    assert f"[FAIL] versioning.{label}:" in failed.stdout
+    target.unlink()
+    missing = subprocess.run(command, capture_output=True, text=True)
+    assert missing.returncode == 1
+    assert f"[FAIL] versioning.{label}:" in missing.stdout
+
+
+def test_curated_api_covers_the_installed_command_and_public_functions() -> None:
+    scripts = tomllib.loads(_read("pyproject.toml"))["project"]["scripts"]
+    assert scripts["flick"] == "flickr_scraper:cli"
+    functions = {
+        node.name for node in ast.parse(_read("flickr_scraper.py")).body
+        if isinstance(node, ast.FunctionDef) and not node.name.startswith("_")
+    }
+    for page in ("docs/api/index.md", "docs/api/README.md"):
+        text = _read(page)
+        assert "`flick`" in text and "flickr_scraper:cli" in text
+        for name in functions:
+            assert f"`{name}(" in text, (page, name)

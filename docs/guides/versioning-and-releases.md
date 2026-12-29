@@ -1,6 +1,8 @@
 # Versioning and releases — flick
 
-Version 0.1.0 is consistent across `pyproject.toml`, `CITATION.cff`, `docs/manuscript/config.yaml`, and `CHANGELOG.md`.
+Keep `pyproject.toml`, `flickr_scraper.__version__`, `CITATION.cff`,
+`codemeta.json`, `paper.version` in `docs/manuscript/config.yaml` and
+the latest release in `CHANGELOG.md` in sync.
 
 ## Check consistency
 
@@ -14,8 +16,8 @@ python scripts/check_versioning.py --root .
    Keep-a-Changelog heading under `CHANGELOG.md` (keep `## [Unreleased]`).
 2. Add release notes under `docs/releases/v<version>.md`.
 3. Run the test suite and `python scripts/check_versioning.py --root .`.
-4. Run `python scripts/render_manuscript.py --root . --validate-only` and, when API
-   docs are generated, `python scripts/build_api_docs.py --check`.
+4. Run `python scripts/render_manuscript.py --root . --validate-only` and
+   review both curated [API pages](../api/README.md) against the module.
 5. Open a pull request with validation evidence. Never move or delete tags,
    never mint DOIs without maintainer authorization, and never bypass failing
    gates.
