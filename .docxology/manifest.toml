@@ -3,6 +3,5 @@ repo_id = "flick"
 repo_name = "flick"
 owner = ""
 orcid = ""
-hum_lab_project = ""
 tags = []
 license_note = ""
