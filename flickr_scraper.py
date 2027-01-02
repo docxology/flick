@@ -154,6 +154,9 @@ def download_photo(url, filepath):
                 temporary = Path(stream.name)
                 for chunk in response.iter_content(chunk_size=8192):
                     stream.write(chunk)
+                if stream.tell() == 0:
+                    print(f"Error downloading {url}: empty image response")
+                    return False
         temporary.replace(filepath)
         print(f"Downloaded: {filepath.name}")
         return True
