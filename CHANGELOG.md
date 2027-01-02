@@ -15,6 +15,8 @@ All notable changes to `flick` are documented here. The format follows
 
 ### Fixed
 
+- Document how to stage the workflow diagram for the combined and individual
+  HTML manuscript pages while keeping the PDF-only default.
 - The version check now rejects stale manuscript, CodeMeta and module versions
   (#29). Both curated API pages cover the installed command and retry helpers,
   and the testing guide describes the compliance job (#30, #31).

@@ -22,12 +22,22 @@ Install Git, uv, Pandoc, XeLaTeX, and the TeX packages listed in the template's
 The manuscript build uses the template's Python environment and requires
 neither Flickr credentials nor downloaded photos.
 
-Run the following from the root of the Flick checkout you want to render.
+Run this block from the root of a fresh Flick checkout. It builds the PDF
+by default. Set `render_html=true` in the block to build HTML as well.
+The HTML pages use `assets/archive-workflow.png` for both the embedded
+diagram and the full-size link.
 
 ```bash
+render_html=false
 flick_checkout="$(pwd -P)"
 mkdir -p output/figures
 cp docs/manuscript/assets/archive-workflow.png output/figures/
+if [ "$render_html" = true ]; then
+  for directory in output/web/assets output/web/figures; do
+    mkdir -p "$directory"
+    cp docs/manuscript/assets/archive-workflow.png "$directory/"
+  done
+fi
 
 template_checkout="$(mktemp -d)/template"
 git clone https://github.com/docxology/template.git "$template_checkout"
@@ -36,16 +46,19 @@ cd "$template_checkout"
 uv sync --locked
 mkdir -p projects/working
 ln -s "$flick_checkout" projects/working/flick
-uv run --no-sync python scripts/pipeline/stage_03_render.py --project working/flick
-uv run --no-sync python scripts/pipeline/stage_04_validate.py --project working/flick
+ENABLE_HTML="$render_html" uv run --no-sync python scripts/pipeline/stage_03_render.py --project working/flick
+ENABLE_HTML="$render_html" uv run --no-sync python scripts/pipeline/stage_04_validate.py --project working/flick
 ```
 
-The copy stages the authored workflow image where the PDF renderer looks
-for figures. The registered checkout resolves directly to `docs/manuscript/`. The PDF
+The registered checkout resolves directly to `docs/manuscript/`. The PDF
 lands in `output/pdf/` in the Flick checkout, with the assembled edition
 named `*_combined.pdf`. Open it and check the abstract, archiving method,
 verification and limitations sections, the workflow figure, and the three
 references. Check the validation result before sharing the PDF.
+
+For HTML, open `output/web/index.html` and `output/web/manuscript__02_method.html`
+in the Flick checkout. Confirm that the diagram appears on both pages and
+that each full-size link opens the image.
 
 ## Repository-standard render path
 
