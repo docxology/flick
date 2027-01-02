@@ -477,6 +477,15 @@ def test_extract_nsid_from_html_finds_nsid(monkeypatch):
     )
 
 
+def test_extract_nsid_from_html_ignores_non_account_values(monkeypatch):
+    def success_get(url, **kwargs):
+        return FakeResponse(text='<div data-user="display-name"></div>')
+
+    monkeypatch.setattr(flickr_scraper.requests, 'get', success_get)
+
+    assert flickr_scraper.extract_nsid_from_html('https://www.flickr.com/photos/x/') is None
+
+
 def test_cli_options_override_targets_without_editing_source(
     monkeypatch, tmp_path, capsys
 ):

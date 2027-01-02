@@ -50,8 +50,8 @@ def extract_username_from_url(url):
         return None
     if host != 'flickr.com' and not host.endswith('.flickr.com'):
         return None
-    match = re.match(r'/photos/([^/\\]+)(?:/|$)', parsed.path)
-    if match and match[1] not in ('.', '..'):
+    match = re.match(r'/photos/([^/\\<>:"|?*\x00-\x1f]+)(?:/|$)', parsed.path)
+    if match and not match[1].endswith(('.', ' ')):
         return match[1]
     return None
 
@@ -103,7 +103,7 @@ def extract_nsid_from_html(url):
             matches = re.findall(nsid_pattern, response.text)
             if matches:
                 for potential_nsid in matches:
-                    if re.match(r'^\d+@N\d+$', potential_nsid):
+                    if re.fullmatch(r'[0-9]+@N[0-9]+', potential_nsid):
                         print(f"Found potential NSID in HTML: {potential_nsid}")
                         return potential_nsid
             
@@ -112,7 +112,7 @@ def extract_nsid_from_html(url):
             matches = re.findall(nsid_pattern, response.text)
             if matches:
                 for potential_nsid in matches:
-                    if re.match(r'^\d+@N\d+$', potential_nsid):
+                    if re.fullmatch(r'[0-9]+@N[0-9]+', potential_nsid):
                         print(f"Found potential NSID in HTML: {potential_nsid}")
                         return potential_nsid
                 print(f"Found potential owner but not in NSID format: {matches[0]}")
@@ -121,9 +121,10 @@ def extract_nsid_from_html(url):
             # Try another pattern for albums
             nsid_pattern = r'data-user="([^"]+)"'
             matches = re.findall(nsid_pattern, response.text)
-            if matches:
-                print(f"Found potential NSID from data-user: {matches[0]}")
-                return matches[0]
+            for potential_nsid in matches:
+                if re.fullmatch(r'[0-9]+@N[0-9]+', potential_nsid):
+                    print(f"Found potential NSID from data-user: {potential_nsid}")
+                    return potential_nsid
                 
             print("Could not find NSID pattern in HTML")
         else:
