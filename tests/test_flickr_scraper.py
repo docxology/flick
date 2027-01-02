@@ -517,6 +517,45 @@ def test_cli_options_override_targets_without_editing_source(
     assert (tmp_path / 'alt' / 'other_user' / '7_Other_metadata.json').exists()
 
 
+@pytest.mark.parametrize('use_environment', [False, True])
+def test_url_only_archives_the_configured_account(monkeypatch, tmp_path, use_environment):
+    client = FakeFlickr()
+    patch_main(monkeypatch, tmp_path, client)
+    monkeypatch.delenv('FLICKR_TARGET_USERNAME', raising=False)
+    monkeypatch.delenv('FLICKR_TARGET_URL', raising=False)
+    lookups = []
+    requested_accounts = []
+
+    class DistinctPeople(FakePeople):
+        def findByUsername(self, username):
+            lookups.append(username)
+            accounts = {'tester': '12345@N00', 'other_user': '67890@N00'}
+            return {'user': {'nsid': accounts[username]}}
+
+        def getPublicPhotos(self, **kwargs):
+            requested_accounts.append(kwargs['user_id'])
+            return super().getPublicPhotos(**kwargs)
+
+    client.people = DistinctPeople(client)
+    url = 'https://www.flickr.com/photos/other_user/?view=all'
+    if use_environment:
+        monkeypatch.setenv('FLICKR_TARGET_URL', url)
+    argv = [] if use_environment else ['--url', url]
+
+    assert flickr_scraper.main(argv) == 0
+    assert lookups == ['other_user']
+    assert requested_accounts == ['67890@N00']
+    assert [path.name for path in tmp_path.iterdir()] == ['other_user']
+
+
+def test_username_only_has_no_implicit_url(monkeypatch):
+    monkeypatch.delenv('FLICKR_TARGET_USERNAME', raising=False)
+    monkeypatch.delenv('FLICKR_TARGET_URL', raising=False)
+    args = flickr_scraper.parse_args(['--username', 'other_user'])
+    assert args.username == 'other_user'
+    assert args.url is None
+
+
 def test_build_parser_help_lists_configuration_flags():
     help_text = flickr_scraper.build_parser().format_help()
     for flag in ('--username', '--url', '--output-dir', '--size-priority'):

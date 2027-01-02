@@ -41,10 +41,13 @@ size list below).
 | `--output-dir` | `FLICKR_OUTPUT_DIR` | `flickr_output` |
 | `--size-priority` | `FLICKR_SIZE_PRIORITY` (comma-separated) | see below |
 
-The script looks up the username first. If that lookup fails, it attempts to
-resolve the URL. The configured username also determines the output folder
-name. Run `python flickr_scraper.py --help` for the option summary, or after
-installing the package use `flick --username another_account`.
+A username alone selects that account. A URL alone selects the photostream at
+that URL. When both are configured, the script looks up the username first and
+uses the URL as a fallback. The built-in target applies when neither is
+configured. The output subdirectory uses the configured username, the URL's
+account path, or the resolved account ID, in that order. Run
+`python flickr_scraper.py --help` for the option summary, or use
+`flick --username another_account` after installing the package.
 
 ```bash
 python flickr_scraper.py --username another_account --output-dir archive/

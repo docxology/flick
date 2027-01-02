@@ -43,10 +43,16 @@ __version__ = '2026.12.29'
 # --- Helper Functions ---
 def extract_username_from_url(url):
     """Extract the username from a Flickr URL"""
-    pattern = r'flickr\.com/photos/([^/]+)'
-    match = re.search(pattern, url)
-    if match:
-        return match.group(1)
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname or ''
+    except ValueError:
+        return None
+    if host != 'flickr.com' and not host.endswith('.flickr.com'):
+        return None
+    match = re.match(r'/photos/([^/\\]+)(?:/|$)', parsed.path)
+    if match and match[1] not in ('.', '..'):
+        return match[1]
     return None
 
 def get_user_id(flickr, username):
@@ -219,13 +225,13 @@ def build_parser():
     )
     parser.add_argument(
         '--username',
-        default=os.getenv('FLICKR_TARGET_USERNAME', TARGET_USERNAME),
-        help='Flickr username to archive (default: %(default)s)',
+        default=os.getenv('FLICKR_TARGET_USERNAME'),
+        help='Flickr username to archive (FLICKR_TARGET_USERNAME)',
     )
     parser.add_argument(
         '--url',
-        default=os.getenv('FLICKR_TARGET_URL', TARGET_URL),
-        help='Flickr photostream URL used as lookup fallback (default: %(default)s)',
+        default=os.getenv('FLICKR_TARGET_URL'),
+        help='Flickr photostream URL, used on its own or as a username fallback (FLICKR_TARGET_URL)',
     )
     parser.add_argument(
         '--output-dir',
@@ -243,6 +249,9 @@ def build_parser():
 def parse_args(argv=None):
     """Parse CLI arguments and return a normalized configuration namespace."""
     args = build_parser().parse_args([] if argv is None else list(argv))
+    if args.username is None and args.url is None:
+        args.username = TARGET_USERNAME
+        args.url = TARGET_URL
     args.output_dir = Path(args.output_dir)
     args.size_priority = [
         item.strip() for item in args.size_priority.split(',') if item.strip()
@@ -270,27 +279,17 @@ def main(argv=None):
         print(f"Error authenticating with Flickr API: {e}")
         return 1
 
-    # Get the user ID using multiple methods
-    user_id = None
-    
-    # Method 1: Directly try the username
-    user_id = get_user_id(flickr, args.username)
-    
-    # Method 2: Try extracting username from URL and use that
-    if not user_id:
-        url_username = extract_username_from_url(args.url)
-        if url_username and url_username != args.username:
-            print(f"Trying URL extracted username: {url_username}")
-            user_id = get_user_id(flickr, url_username)
-    
-    # Method 3: Try using the URL path as an NSID
-    if not user_id:
-        url_path = extract_username_from_url(args.url)
-        if url_path:
-            user_id = get_user_id_from_url_path(flickr, url_path)
-    
-    # Method 4: Try extracting NSID from HTML
-    if not user_id:
+    url_username = extract_username_from_url(args.url) if args.url else None
+    user_id = get_user_id(flickr, args.username) if args.username else None
+
+    if not user_id and url_username and url_username != args.username:
+        print(f"Trying URL extracted username: {url_username}")
+        user_id = get_user_id(flickr, url_username)
+
+    if not user_id and url_username:
+        user_id = get_user_id_from_url_path(flickr, url_username)
+
+    if not user_id and args.url:
         user_id = extract_nsid_from_html(args.url)
         if user_id:
             # Verify this NSID works
@@ -309,7 +308,8 @@ def main(argv=None):
         return 1
 
     # Create output directory
-    user_output_dir = args.output_dir / args.username
+    account_folder = args.username or url_username or user_id
+    user_output_dir = args.output_dir / account_folder
     user_output_dir.mkdir(parents=True, exist_ok=True)
     print(f"Output directory: {user_output_dir}")
 
