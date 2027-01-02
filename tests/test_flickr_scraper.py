@@ -451,6 +451,24 @@ def test_download_photo_preserves_existing_file_on_interruption(
     assert list(tmp_path.iterdir()) == [destination]
 
 
+@pytest.mark.parametrize("previous", [None, b'original'])
+def test_download_photo_rejects_empty_image_response(tmp_path, monkeypatch, previous):
+    destination = tmp_path / 'photo.jpg'
+    if previous is not None:
+        destination.write_bytes(previous)
+
+    monkeypatch.setattr(
+        flickr_scraper.requests, 'get', lambda url, **kwargs: FakeResponse()
+    )
+
+    assert not flickr_scraper.download_photo('https://example.test/photo.jpg', destination)
+    if previous is None:
+        assert list(tmp_path.iterdir()) == []
+    else:
+        assert destination.read_bytes() == previous
+        assert list(tmp_path.iterdir()) == [destination]
+
+
 def test_extract_nsid_from_html_passes_timeout_and_handles_timeout(monkeypatch):
     captured = {}
 
